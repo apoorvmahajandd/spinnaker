@@ -855,6 +855,19 @@ public class StageExecutionImpl implements StageExecution, Serializable {
   }
 
   @JsonIgnore
+  @Override
+  public void setSkipRemainingTasksOnFailure(boolean skipRemainingTasksOnFailure) {
+    context.put("skipRemainingTasksOnFailure", skipRemainingTasksOnFailure);
+  }
+
+  @JsonIgnore
+  @Override
+  public boolean getSkipRemainingTasksOnFailure() {
+    StageContext context = (StageContext) getContext();
+    return (boolean) context.getCurrentOnly("skipRemainingTasksOnFailure", false);
+  }
+
+  @JsonIgnore
   public boolean isJoin() {
     return getRequisiteStageRefIds().size() > 1;
   }

@@ -71,7 +71,12 @@ class CompleteTaskHandler(
 
         if (stage.isManuallySkipped()) {
           queue.push(SkipStage(stage.topLevelStage))
-        } else if (shouldCompleteStage(task, message.status, message.originalStatus)) {
+        } else if (shouldCompleteStage(
+            task,
+            message.status,
+            message.originalStatus,
+            stage.skipRemainingTasksOnFailure
+          )) {
           queue.push(CompleteStage(message))
         } else {
           mergedContextStage.nextTask(task).let {
@@ -88,9 +93,19 @@ class CompleteTaskHandler(
     }
   }
 
-  fun shouldCompleteStage(task: TaskExecution, status: ExecutionStatus, originalStatus: ExecutionStatus?): Boolean {
+  fun shouldCompleteStage(
+    task: TaskExecution,
+    status: ExecutionStatus,
+    originalStatus: ExecutionStatus?,
+    skipRemainingTasksOnFailure: Boolean = false
+  ): Boolean {
     if (task.isStageEnd) {
       // last task in the stage
+      return true
+    }
+
+    if (skipRemainingTasksOnFailure && status == FAILED_CONTINUE) {
+      // the stage is configured to end rather than run its remaining tasks after a failure
       return true
     }
 

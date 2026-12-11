@@ -192,6 +192,20 @@ public interface StageExecution {
 
   void setContinuePipelineOnFailure(boolean continuePipelineOnFailure);
 
+  /**
+   * Whether the stage should stop running its remaining tasks once a task ends with {@code
+   * FAILED_CONTINUE}. Defaults to {@code false} for implementations that do not support it.
+   */
+  default boolean getSkipRemainingTasksOnFailure() {
+    return false;
+  }
+
+  /**
+   * Sets whether the stage should stop running its remaining tasks once a task ends with {@code
+   * FAILED_CONTINUE}. Implementations that do not support this option ignore the value.
+   */
+  default void setSkipRemainingTasksOnFailure(boolean skipRemainingTasksOnFailure) {}
+
   boolean isJoin();
 
   boolean isManualJudgmentType();

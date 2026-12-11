@@ -330,6 +330,50 @@ object CompleteTaskHandlerTest : SubjectSpek<CompleteTaskHandler>({
     }
   }
 
+  describe("when a task completes with FAILED_CONTINUE and the stage skips remaining tasks on failure") {
+    given("the stage contains further tasks") {
+      val pipeline = pipeline {
+        stage {
+          type = multiTaskStage.type
+          multiTaskStage.buildTasks(this, NoOpTaskImplementationResolver())
+          context["skipRemainingTasksOnFailure"] = true
+        }
+      }
+      val message = CompleteTask(
+        pipeline.type,
+        pipeline.id,
+        pipeline.application,
+        pipeline.stages.first().id,
+        "1",
+        FAILED_CONTINUE,
+        FAILED_CONTINUE
+      )
+
+      beforeGroup {
+        whenever(repository.retrieve(PIPELINE, message.executionId)) doReturn pipeline
+      }
+
+      afterGroup(::resetMocks)
+
+      action("the handler receives a message") {
+        subject.handle(message)
+      }
+
+      it("completes the stage instead of running the next task") {
+        verify(queue)
+          .push(
+            CompleteStage(
+              message.executionType,
+              message.executionId,
+              message.application,
+              message.stageId
+            )
+          )
+        verify(queue, never()).push(any<StartTask>())
+      }
+    }
+  }
+
   describe("when a task should complete parent stage") {
     val task = fun(isStageEnd: Boolean): TaskExecution {
       val task = TaskExecutionImpl()
@@ -346,6 +390,20 @@ object CompleteTaskHandlerTest : SubjectSpek<CompleteTaskHandler>({
       assertThat(subject.shouldCompleteStage(task(false), TERMINAL, TERMINAL)).isTrue()
       assertThat(subject.shouldCompleteStage(task(false), FAILED_CONTINUE, TERMINAL)).isTrue()
       assertThat(subject.shouldCompleteStage(task(false), FAILED_CONTINUE, FAILED_CONTINUE)).isFalse()
+    }
+
+    it("ends the stage after a FAILED_CONTINUE task when skipRemainingTasksOnFailure is set") {
+      assertThat(subject.shouldCompleteStage(task(false), FAILED_CONTINUE, FAILED_CONTINUE, true)).isTrue()
+      assertThat(subject.shouldCompleteStage(task(false), FAILED_CONTINUE, TERMINAL, true)).isTrue()
+      assertThat(subject.shouldCompleteStage(task(false), FAILED_CONTINUE, null, true)).isTrue()
+      assertThat(subject.shouldCompleteStage(task(false), FAILED_CONTINUE, FAILED_CONTINUE, false)).isFalse()
+      assertThat(subject.shouldCompleteStage(task(false), FAILED_CONTINUE, null, false)).isFalse()
+    }
+
+    it("is unaffected by skipRemainingTasksOnFailure for other statuses") {
+      assertThat(subject.shouldCompleteStage(task(false), SUCCEEDED, SUCCEEDED, true)).isFalse()
+      assertThat(subject.shouldCompleteStage(task(false), TERMINAL, TERMINAL, true)).isTrue()
+      assertThat(subject.shouldCompleteStage(task(true), SUCCEEDED, SUCCEEDED, true)).isTrue()
     }
 
     it("uses the mapped status for older messages without an original status") {
